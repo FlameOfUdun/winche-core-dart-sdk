@@ -16,12 +16,32 @@ final class FakeProject {
   bool exchangeDown = false;
   DateTime Function() now = DateTime.now;
 
+  final Set<String> challenges = {};
+  final Set<String> knownKeys = {};
+
   late final client = MockClient((request) async {
     sent.add(request);
+    if (request.url.path == '/integrity/v1/challenge') {
+      final c = 'ch-${challenges.length + 1}';
+      challenges.add(c);
+      return http.Response(jsonEncode({'challenge': c, 'expiresAt': '2030-01-01T00:00:00Z'}), 200);
+    }
     if (request.url.path == '/integrity/v1/exchange') {
       exchanges++;
       if (exchangeDown) return http.Response('{"error":{"code":"unavailable","message":"down"}}', 503);
       final body = jsonDecode(request.body) as Map<String, Object?>;
+      if (body['provider'] == 'keyed') {
+        // A challenge answered once; a key either attested now or known from before.
+        if (!challenges.remove(body['challenge'])) return http.Response('{"error":{"code":"permission-denied","message":"x","reason":"integrity-challenge"}}', 403);
+        if (body['attestation'] != null) {
+          knownKeys.add(body['keyId'] as String);
+        } else if (!knownKeys.contains(body['keyId'])) {
+          return http.Response('{"error":{"code":"permission-denied","message":"x","reason":"integrity-unknown-key"}}', 403);
+        }
+        final token = 'wit1.$exchanges';
+        valid.add(token);
+        return http.Response(jsonEncode({'token': token, 'expiresAt': now().toUtc().add(const Duration(hours: 1)).toIso8601String()}), 200);
+      }
       if (body['provider'] != 'debug' || body['debugToken'] != debugToken || body['app'] != 'clinic-app') {
         return http.Response('{"error":{"code":"permission-denied","message":"no","reason":"integrity-rejected"}}', 403);
       }
@@ -35,6 +55,35 @@ final class FakeProject {
     }
     return http.Response('{"ok":true}', 200);
   });
+}
+
+/// A provider like App Attest: a key it attests once, then assertions; a key the project doesn't know: a new one.
+final class KeyedProvider extends WincheIntegrityProvider {
+  String? keyId;
+  bool attested = false;
+  int keys = 0;
+  final List<String?> refusals = [];
+
+  @override
+  String get provider => 'keyed';
+
+  @override
+  Future<Map<String, Object?>> proof(WincheIntegrityRequest request) async {
+    keyId ??= 'key-${++keys}';
+    final challenge = await request.challenge();
+    return attested
+        ? {'keyId': keyId, 'challenge': challenge, 'assertion': 'a'}
+        : {'keyId': keyId, 'challenge': challenge, 'attestation': 'x'};
+  }
+
+  @override
+  bool refused(String? reason) {
+    refusals.add(reason);
+    if (reason != 'integrity-unknown-key') return false;
+    keyId = null;
+    attested = false;
+    return true;
+  }
 }
 
 void main() {
@@ -125,6 +174,24 @@ void main() {
     now = now.add(const Duration(minutes: 40));
     project.exchangeDown = true;
     expect(await app.integrity.token(), isNull);
+  });
+
+  test('a provider answers a fresh challenge each time; a key the project forgot is replaced at once', () async {
+    final keyed = KeyedProvider();
+    app.useIntegrity(keyed);
+    expect(await app.integrity.token(), isNotNull);
+    expect(project.knownKeys, {'key-1'});
+    keyed.attested = true;
+    app.integrity.invalidate();
+    expect(await app.integrity.token(), isNotNull);   // an assertion with key-1
+    expect(keyed.refusals, isEmpty);
+
+    project.knownKeys.clear();   // the project forgot it (the app's Apple ids changed, say)
+    app.integrity.invalidate();
+    expect(await app.integrity.token(), isNotNull);
+    expect(keyed.refusals, ['integrity-unknown-key']);
+    expect(project.knownKeys, {'key-2'});   // attested a new key, in the same call
+    expect(project.sent.where((r) => r.url.path == '/integrity/v1/challenge').length, 4);
   });
 
   test('WebSocket addresses carry the token in their query', () async {

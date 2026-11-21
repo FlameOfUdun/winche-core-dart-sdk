@@ -10,13 +10,35 @@ import '../http/winche_http.dart';
 ///
 /// [WincheDebugIntegrity] (a debug token made in the console) works anywhere;
 /// App Attest, Play Integrity and a browser check come with their own packages.
-abstract interface class WincheIntegrityProvider {
-  /// What the server checks the proof with: `debug`, …
+abstract class WincheIntegrityProvider {
+  /// A provider.
+  const WincheIntegrityProvider();
+
+  /// What the server checks the proof with: `debug`, `appAttest`, …
   String get provider;
 
-  /// The proof for [appId], sent with [provider] to the exchange (its fields
-  /// beside `app` and `provider`).
-  Future<Map<String, Object?>> proof(String appId);
+  /// The proof for [request]'s app, sent with [provider] to the exchange (its
+  /// fields beside `app` and `provider`). Ask for a challenge with
+  /// [WincheIntegrityRequest.challenge] when the proof answers one.
+  Future<Map<String, Object?>> proof(WincheIntegrityRequest request);
+
+  /// The project refused the last proof, for [reason] (`integrity-unknown-key`,
+  /// `integrity-rejected`, …). True to be asked for a proof again at once (after
+  /// starting over, e.g. with a new key); false waits for the retry delay.
+  bool refused(String? reason) => false;
+}
+
+/// What a [WincheIntegrityProvider] is asked to prove: which app, and a way to
+/// get a challenge from the project (single use, a few minutes).
+final class WincheIntegrityRequest {
+  /// The app's id in the project.
+  final String appId;
+
+  /// A new challenge from the project (`POST /integrity/v1/challenge`).
+  final Future<String> Function() challenge;
+
+  /// What to prove, for [appId].
+  const WincheIntegrityRequest(this.appId, this.challenge);
 }
 
 /// Proof by a debug token (Integrity → Debug tokens in the console, or
@@ -26,7 +48,7 @@ abstract interface class WincheIntegrityProvider {
 /// ```dart
 /// if (kDebugMode) app.useIntegrity(const WincheDebugIntegrity(String.fromEnvironment('WINCHE_DEBUG_TOKEN')));
 /// ```
-final class WincheDebugIntegrity implements WincheIntegrityProvider {
+final class WincheDebugIntegrity extends WincheIntegrityProvider {
   /// The debug token (`wdt_…`).
   final String debugToken;
 
@@ -37,7 +59,7 @@ final class WincheDebugIntegrity implements WincheIntegrityProvider {
   String get provider => 'debug';
 
   @override
-  Future<Map<String, Object?>> proof(String appId) async => {'debugToken': debugToken};
+  Future<Map<String, Object?>> proof(WincheIntegrityRequest request) async => {'debugToken': debugToken};
 }
 
 /// An Integrity token and when it stops working.
@@ -119,13 +141,20 @@ final class WincheIntegrity {
     return (await (_inFlight ??= _exchange(appId).whenComplete(() => _inFlight = null)))?.token ?? stillGood();
   }
 
-  Future<WincheIntegrityToken?> _exchange(String appId) async {
+  Future<String> _challenge(String appId) async {
+    final url = _app.options!.endpointFor('integrity', path: '/integrity/v1/challenge');
+    final response = await _app.http.send(WincheRequest.post(url, json: {'app': appId}, auth: WincheRequestAuth.none, service: 'integrity'));
+    return (response.json as Map<String, Object?>)['challenge'] as String;
+  }
+
+  Future<WincheIntegrityToken?> _exchange(String appId, {bool again = false}) async {
     final provider = _provider!;
     try {
       final url = _app.options!.endpointFor('integrity', path: '/integrity/v1/exchange');
+      final proof = await provider.proof(WincheIntegrityRequest(appId, () => _challenge(appId)));
       final response = await _app.http.send(WincheRequest.post(
         url,
-        json: {...await provider.proof(appId), 'app': appId, 'provider': provider.provider},
+        json: {...proof, 'app': appId, 'provider': provider.provider},
         auth: WincheRequestAuth.none,
         service: 'integrity',
       ));
@@ -136,6 +165,12 @@ final class WincheIntegrity {
         _failedAt = null;
       }
       return got;
+    } on WincheHttpException catch (e) {
+      // The provider may start over (a key the project forgot): one more try at once.
+      if (!again && identical(provider, _provider) && provider.refused(e.reason)) return _exchange(appId, again: true);
+      _failedAt = now();
+      if (!_errors.isClosed) _errors.add(e);
+      return null;
     } catch (e) {
       _failedAt = now();
       if (!_errors.isClosed) _errors.add(e);

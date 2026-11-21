@@ -3,7 +3,11 @@
 ## 1.1.0
 
 * **Integrity.** `app.useIntegrity(provider)` says how the app proves it's the
-  project's own (`WincheDebugIntegrity` for now); `app.http` then sends an
+  project's own (`WincheDebugIntegrity`, or `WincheAppAttest` from
+  `winche_app_attest` on iOS and macOS). A `WincheIntegrityProvider` gets a
+  `WincheIntegrityRequest` (the app id, and `challenge()` from the project) and
+  is told when its proof is refused (`refused(reason)`: true to try again at
+  once, e.g. with a new key); `app.http` then sends an
   Integrity token with every request (`X-Winche-Integrity`), got from
   `/integrity/v1/exchange`, renewed before it expires, and renewed once more
   when the project refuses it. `app.integrity.withToken(url)` adds it to a

@@ -172,8 +172,12 @@ final app = Winche.initializeApp(options: DefaultWincheOptions.currentPlatform);
 if (kDebugMode) app.useIntegrity(const WincheDebugIntegrity(String.fromEnvironment('WINCHE_DEBUG_TOKEN')));
 ```
 
-App Attest (iOS, macOS), Play Integrity (Android) and a browser check come as
-their own `WincheIntegrityProvider`s. A WebSocket can't carry the header from
+On iOS and macOS, `WincheAppAttest()` from `winche_app_attest` proves it with
+Apple's App Attest. Play Integrity (Android) and a browser check come as their
+own `WincheIntegrityProvider`s: a provider gets the app id and a way to ask the
+project for a challenge (`request.challenge()`), and `refused(reason)` tells it
+when the project turned its proof down (return true to try again at once, after
+starting over). A WebSocket can't carry the header from
 a browser: services add the token to its address with
 `await app.integrity.withToken(url)`. Exchanges that fail are reported on
 `app.integrity.errors` and tried again a minute later; requests go on
