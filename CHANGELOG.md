@@ -3,9 +3,10 @@
 ## 1.1.0
 
 * **Integrity.** `app.useIntegrity(provider)` says how the app proves it's the
-  project's own (`WincheDebugIntegrity`, or `WincheAppAttest` from
-  `winche_app_attest` on iOS and macOS). A `WincheIntegrityProvider` gets a
-  `WincheIntegrityRequest` (the app id, and `challenge()` from the project) and
+  project's own (`WincheDebugIntegrity`, or `winche_integrity`'s App Attest and
+  Play Integrity). A `WincheIntegrityProvider` gets a `WincheIntegrityRequest`
+  (the app id, and `challenge()`: a `WincheIntegrityChallenge` from the
+  project, with the Cloud project number Play Integrity needs) and
   is told when its proof is refused (`refused(reason)`: true to try again at
   once, e.g. with a new key); `app.http` then sends an
   Integrity token with every request (`X-Winche-Integrity`), got from

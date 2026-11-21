@@ -172,8 +172,9 @@ final app = Winche.initializeApp(options: DefaultWincheOptions.currentPlatform);
 if (kDebugMode) app.useIntegrity(const WincheDebugIntegrity(String.fromEnvironment('WINCHE_DEBUG_TOKEN')));
 ```
 
-On iOS and macOS, `WincheAppAttest()` from `winche_app_attest` proves it with
-Apple's App Attest. Play Integrity (Android) and a browser check come as their
+`winche_integrity` (Flutter) has the platforms' own proofs: `WincheAppAttest`
+(iOS, macOS), `WinchePlayIntegrity` (Android), and `WinchePlatformIntegrity`,
+which picks the one the platform has. Play Integrity (Android) and a browser check come as their
 own `WincheIntegrityProvider`s: a provider gets the app id and a way to ask the
 project for a challenge (`request.challenge()`), and `refused(reason)` tells it
 when the project turned its proof down (return true to try again at once, after
