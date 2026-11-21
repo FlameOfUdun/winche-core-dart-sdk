@@ -211,7 +211,7 @@ final class WincheRequest {
     abortTrigger: abortTrigger,
   );
 
-  http.BaseRequest _build(String? token, String? appId) {
+  http.BaseRequest _build(String? token, String? integrity) {
     final http.BaseRequest request;
     if (_body case final Stream<List<int>> Function() open) {
       final streamed = http.AbortableStreamedRequest(method, url, abortTrigger: abortTrigger)..contentLength = _length;
@@ -223,7 +223,7 @@ final class WincheRequest {
     }
     request.headers.addAll(headers);
     if (token != null) request.headers['authorization'] = 'Bearer $token';
-    if (appId != null && !request.headers.containsKey('x-winche-app')) request.headers['x-winche-app'] = appId;
+    if (integrity != null && !request.headers.containsKey('x-winche-integrity')) request.headers['x-winche-integrity'] = integrity;
     return request;
   }
 
@@ -440,11 +440,14 @@ final class WincheHttp {
     };
     var token = session == null ? null : await session.token();
     if (token == null && request.auth == WincheRequestAuth.required) throw WincheUnboundException();
-    var refreshed = false;
+    // The app's Integrity token (not on the exchange that gets one).
+    final integrity = request.service == 'integrity' ? null : _app?.integrity;
+    var integrityToken = await integrity?.token();
+    var refreshed = false, reproved = false;
     for (var attempt = 1; ; attempt++) {
       final http.StreamedResponse response;
       try {
-        response = await _client.send(request._build(token, _app?.options?.appId)).timeout(request.timeout ?? timeout);
+        response = await _client.send(request._build(token, integrityToken)).timeout(request.timeout ?? timeout);
       } catch (e) {
         for (final interceptor in _interceptors) {
           await interceptor.onError(request, e);
@@ -486,7 +489,17 @@ final class WincheHttp {
       }
       if (status < 200 || status >= 300) {
         final body = WincheResponse(status, response.headers, await _collect(response.stream));
-        throw WincheHttpException.fromResponse(body, service: request.service);
+        final failure = WincheHttpException.fromResponse(body, service: request.service);
+        // Refused for its Integrity token (expired early, its debug token removed): once more with a new one. The
+        // request was refused before it ran, so this is safe whatever it is.
+        if (failure.reason == 'integrity-required' && integrity != null && integrityToken != null && !reproved && request._body is! Stream<List<int>> Function()) {
+          reproved = true;
+          integrity.invalidate();
+          integrityToken = await integrity.token();
+          attempt--;
+          continue;
+        }
+        throw failure;
       }
       return WincheStreamedResponse(
         status,

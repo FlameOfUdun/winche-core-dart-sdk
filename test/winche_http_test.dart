@@ -71,19 +71,16 @@ void main() {
     expect(sent.map((r) => r.headers['authorization']), [null, 'Bearer t1', null]);
   });
 
-  test("names the app (options.appId) on every request", () async {
+  test("doesn't name the app: Integrity tokens prove it instead", () async {
     final named = WincheApp('named', options: const WincheOptions(appId: 'app-abc123def456'));
     named.http.useClient(MockClient((request) async {
       sent.add(request);
       return http.Response('{}', 200);
     }));
     await named.http.send(WincheRequest.get(url));
-    expect(sent.single.headers['x-winche-app'], 'app-abc123def456');
+    expect(sent.single.headers.containsKey('x-winche-app'), isFalse);
+    expect(sent.single.headers.containsKey('x-winche-integrity'), isFalse);   // no provider: no token
     await named.dispose();
-
-    serve((_) => http.Response('{}', 200));
-    await app.http.send(WincheRequest.get(url));   // no appId: no header
-    expect(sent.last.headers.containsKey('x-winche-app'), isFalse);
   });
 
   test('a request that needs a user fails at once when no one is signed in', () async {

@@ -3,7 +3,7 @@ description: >-
   Core primitives for the Winche Dart stack: the app registry, the session
   every service is bound to, the service contracts each Winche package
   implements, and the shared identity and options models.
-version: 1.0.0
+version: 1.1.0
 homepage: https://github.com/FlameOfUdun/winche-core-dart-sdk
 repository: https://github.com/FlameOfUdun/winche-core-dart-sdk
 issue_tracker: https://github.com/FlameOfUdun/winche-core-dart-sdk/issues

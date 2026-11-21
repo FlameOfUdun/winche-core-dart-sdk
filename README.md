@@ -99,7 +99,7 @@ nothing a single service could own for itself:
 | `endpoints` | per-service overrides by id, e.g. `{'storage': Uri.parse('https://files.example.com/files/v1')}` |
 | `directoryResolver` | resolves the parent directory every service creates its on-disk state under |
 | `projectId` | which project, as `winche configure` names it (informational) |
-| `appId` | this app's id in the project, written by `winche configure --app`; sent with every request (header `X-Winche-App`, or the `winche_app` query parameter on WebSockets). Not a secret |
+| `appId` | this app's id in the project (Integrity in the console), written by `winche configure --app`; what the app proves it is to get Integrity tokens (below). Not a secret |
 | `clientIds` | public client ids by sign-in provider for this platform, e.g. `{'google': '….apps.googleusercontent.com'}` |
 
 A service asks for its endpoint by id and path, so a new package needs no
@@ -116,6 +116,7 @@ final endpoint = app.options!.endpointFor('functions', path: '/functions/v1');
 | `storage` | `/files/v1` |
 | `auth` | `/auth/v1` |
 | `functions` | `/functions/v1` |
+| `integrity` | `/integrity/v1` |
 
 `endpointFor` throws a `StateError` saying what to set when neither `baseUrl`
 nor an override is configured; `maybeEndpointFor` returns null instead.
@@ -154,6 +155,29 @@ lives on that service, configured however that package chooses.
 identity (Dart compares closures that way) — which is what `initializeApp`
 checks when refusing a repeat call with disagreeing options. Hoist the
 options into a variable if they need to be passed more than once.
+
+## Integrity
+
+A project can refuse requests that don't come from its own apps (Integrity in
+the console: each product off, monitor or enforce). The app proves itself once,
+gets a short-lived Integrity token, and `app.http` sends it with every request
+(`X-Winche-Integrity`), getting a new one shortly before it expires and once
+more if the project refuses the one it has. It needs the app's id in the
+options (`winche configure --app`) and a way to prove itself:
+
+```dart
+final app = Winche.initializeApp(options: DefaultWincheOptions.currentPlatform);
+// Simulators, emulators, desktop builds and CI: a debug token from the console
+// (Integrity → Debug tokens). Never in a release build.
+if (kDebugMode) app.useIntegrity(const WincheDebugIntegrity(String.fromEnvironment('WINCHE_DEBUG_TOKEN')));
+```
+
+App Attest (iOS, macOS), Play Integrity (Android) and a browser check come as
+their own `WincheIntegrityProvider`s. A WebSocket can't carry the header from
+a browser: services add the token to its address with
+`await app.integrity.withToken(url)`. Exchanges that fail are reported on
+`app.integrity.errors` and tried again a minute later; requests go on
+meanwhile (a project that only monitors counts them as unverified).
 
 ## Errors
 

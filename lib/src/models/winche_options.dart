@@ -29,11 +29,9 @@ final class WincheOptions {
   /// Informational: the server is chosen by [baseUrl].
   final String? projectId;
 
-  /// This app's id in the project (Project settings → Your apps in the
-  /// console), written by `winche configure --app`. Sent with every request
-  /// (header `X-Winche-App`; on WebSockets, the query parameter `winche_app`) so
-  /// the console can count each app's requests, and so a project that accepts
-  /// only registered apps lets this one in. Not a secret.
+  /// This app's id in the project (Integrity in the console), written by
+  /// `winche configure --app`. The app proves it's this app to get Integrity
+  /// tokens (see `WincheApp.useIntegrity`). Not a secret.
   final String? appId;
 
   /// Public client ids by sign-in provider (`google`, `apple`, …) for this
@@ -178,9 +176,7 @@ final class WincheOptions {
     if (base == null) return null;
     final joined = '${base.path.replaceAll(RegExp(r'/+$'), '')}/${path.replaceAll(RegExp(r'^/+'), '')}';
     final scheme = webSocket ? (base.scheme == 'https' ? 'wss' : base.scheme == 'http' ? 'ws' : base.scheme) : base.scheme;
-    // A WebSocket can't carry the X-Winche-App header from a browser: the app's id goes in the query.
-    final query = webSocket && appId != null ? {...base.queryParameters, 'winche_app': appId!} : null;
-    return query == null ? base.replace(scheme: scheme, path: joined) : base.replace(scheme: scheme, path: joined, queryParameters: query);
+    return base.replace(scheme: scheme, path: joined);
   }
 
   Uri? _legacy(String id) => switch (id) {

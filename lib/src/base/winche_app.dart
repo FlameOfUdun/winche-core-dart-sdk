@@ -8,6 +8,7 @@ import 'session_consumer.dart';
 import '../models/winche_session.dart';
 import 'session_dispatcher.dart';
 import '../http/winche_http.dart';
+import '../integrity/winche_integrity.dart';
 import '../platform/platform.dart' as platform;
 import 'winche_service.dart';
 
@@ -107,6 +108,25 @@ final class WincheApp {
   /// what is safe to retry.
   WincheHttp get http => _http ??= WincheHttp(this);
   WincheHttp? _http;
+
+  /// This app's Integrity tokens: proof that requests come from the project's
+  /// own app, sent with every request once [useIntegrity] says how to get them.
+  WincheIntegrity get integrity => _integrity ??= WincheIntegrity(this);
+  WincheIntegrity? _integrity;
+
+  /// How this app proves it's the project's own (Integrity): a
+  /// [WincheDebugIntegrity] for simulators, desktop builds and CI; App Attest
+  /// and Play Integrity come with their own packages. Needs the app's id in
+  /// the options (`winche configure --app`). Null stops sending tokens.
+  ///
+  /// ```dart
+  /// final app = Winche.initializeApp(options: DefaultWincheOptions.currentPlatform);
+  /// if (kDebugMode) app.useIntegrity(const WincheDebugIntegrity(String.fromEnvironment('WINCHE_DEBUG_TOKEN')));
+  /// ```
+  void useIntegrity(WincheIntegrityProvider? provider) {
+    if (_disposed) throw StateError('Winche app `$name` has been disposed.');
+    integrity.use(provider);
+  }
 
   /// Whether [dispose] has run.
   bool get isDisposed => _disposed;
@@ -257,6 +277,7 @@ final class WincheApp {
 
     await _dispatcher.settled;
     _dispatcher.desired?.invalidate();
+    await _integrity?.dispose();
 
     final ordered = <WincheService>[
       ..._services.values.whereType<WincheSessionConsumer>().cast<WincheService>(),

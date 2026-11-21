@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 1.1.0
+
+* **Integrity.** `app.useIntegrity(provider)` says how the app proves it's the
+  project's own (`WincheDebugIntegrity` for now); `app.http` then sends an
+  Integrity token with every request (`X-Winche-Integrity`), got from
+  `/integrity/v1/exchange`, renewed before it expires, and renewed once more
+  when the project refuses it. `app.integrity.withToken(url)` adds it to a
+  WebSocket's address; `app.integrity.errors` reports failed exchanges.
+* The app's id is no longer sent with requests (`X-Winche-App`, `winche_app`):
+  Winche Server 4.0 doesn't read it. Integrity tokens prove which app calls.
+
 ## 1.0.0
 
 Any package can add a service, an app is configured with one address, and

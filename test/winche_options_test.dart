@@ -54,10 +54,10 @@ void main() {
   group('baseUrl', () {
     final base = Uri.parse('https://api.example.com');
 
-    test("the app's id goes in WebSocket addresses (browsers can't set headers there), and copyWith keeps it", () {
+    test("the app's id isn't in addresses (Integrity tokens are), and copyWith keeps it", () {
       final options = WincheOptions(baseUrl: base, appId: 'app-abc123def456');
       expect(options.endpointFor('database', path: '/documents/v1/ws', webSocket: true).toString(),
-          'wss://api.example.com/documents/v1/ws?winche_app=app-abc123def456');
+          'wss://api.example.com/documents/v1/ws');
       expect(options.endpointFor('database', path: '/documents/v1').toString(), 'https://api.example.com/documents/v1');
       expect(options.copyWith(projectId: 'p').appId, 'app-abc123def456');
       expect(options.redirectedTo(Uri.parse('http://localhost:9090')).appId, 'app-abc123def456');
