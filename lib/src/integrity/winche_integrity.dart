@@ -28,6 +28,23 @@ abstract class WincheIntegrityProvider {
   bool refused(String? reason) => false;
 }
 
+/// A challenge from the project: answerable once, until [expiresAt]; with what
+/// the project tells the app for it (its Google Cloud project number, for Play
+/// Integrity).
+final class WincheIntegrityChallenge {
+  /// The challenge.
+  final String value;
+
+  /// When it can no longer be answered.
+  final DateTime expiresAt;
+
+  /// The app's Google Cloud project number (Play Integrity), when the project has one for it.
+  final int? androidCloudProjectNumber;
+
+  /// A challenge.
+  const WincheIntegrityChallenge(this.value, this.expiresAt, {this.androidCloudProjectNumber});
+}
+
 /// What a [WincheIntegrityProvider] is asked to prove: which app, and a way to
 /// get a challenge from the project (single use, a few minutes).
 final class WincheIntegrityRequest {
@@ -35,7 +52,7 @@ final class WincheIntegrityRequest {
   final String appId;
 
   /// A new challenge from the project (`POST /integrity/v1/challenge`).
-  final Future<String> Function() challenge;
+  final Future<WincheIntegrityChallenge> Function() challenge;
 
   /// What to prove, for [appId].
   const WincheIntegrityRequest(this.appId, this.challenge);
@@ -141,10 +158,12 @@ final class WincheIntegrity {
     return (await (_inFlight ??= _exchange(appId).whenComplete(() => _inFlight = null)))?.token ?? stillGood();
   }
 
-  Future<String> _challenge(String appId) async {
+  Future<WincheIntegrityChallenge> _challenge(String appId) async {
     final url = _app.options!.endpointFor('integrity', path: '/integrity/v1/challenge');
     final response = await _app.http.send(WincheRequest.post(url, json: {'app': appId}, auth: WincheRequestAuth.none, service: 'integrity'));
-    return (response.json as Map<String, Object?>)['challenge'] as String;
+    final body = response.json as Map<String, Object?>;
+    return WincheIntegrityChallenge(body['challenge'] as String, DateTime.parse(body['expiresAt'] as String),
+        androidCloudProjectNumber: (body['androidCloudProjectNumber'] as num?)?.toInt());
   }
 
   Future<WincheIntegrityToken?> _exchange(String appId, {bool again = false}) async {

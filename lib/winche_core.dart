@@ -10,7 +10,7 @@ export 'src/base/winche_app.dart';
 export 'src/base/session_consumer.dart';
 export 'src/base/winche_service.dart';
 export 'src/http/winche_http.dart';
-export 'src/integrity/winche_integrity.dart' show WincheIntegrity, WincheIntegrityProvider, WincheIntegrityRequest, WincheDebugIntegrity, WincheIntegrityToken;
+export 'src/integrity/winche_integrity.dart' show WincheIntegrity, WincheIntegrityProvider, WincheIntegrityRequest, WincheIntegrityChallenge, WincheDebugIntegrity, WincheIntegrityToken;
 export 'src/models/winche_identity.dart';
 export 'src/models/winche_options.dart';
 export 'src/models/winche_session.dart' show WincheSession, WincheSessionExpired;

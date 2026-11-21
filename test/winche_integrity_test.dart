@@ -70,7 +70,7 @@ final class KeyedProvider extends WincheIntegrityProvider {
   @override
   Future<Map<String, Object?>> proof(WincheIntegrityRequest request) async {
     keyId ??= 'key-${++keys}';
-    final challenge = await request.challenge();
+    final challenge = (await request.challenge()).value;
     return attested
         ? {'keyId': keyId, 'challenge': challenge, 'assertion': 'a'}
         : {'keyId': keyId, 'challenge': challenge, 'attestation': 'x'};
