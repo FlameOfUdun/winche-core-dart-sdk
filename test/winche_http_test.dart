@@ -178,6 +178,26 @@ void main() {
       expect([e.code, e.reason, e.message, e.details['mfaToken']], [WincheErrorCode.unauthenticated, 'MFA_REQUIRED', 'Enter your code.', 'm']);
     });
 
+    test('Retry-After: seconds or an HTTP date less now, never below zero', () {
+      Duration? wait(String header) =>
+          WincheHttpException.fromResponse(WincheResponse(429, {'retry-after': header}, utf8.encode('{}'))).retryAfter;
+      expect(wait('120'), const Duration(seconds: 120));
+      expect(wait('-1'), isNull);
+      expect(wait('soon'), isNull);
+      final now = DateTime.utc(2026, 11, 22, 12);
+      expect(WincheHttpException.parseRetryAfter('Sun, 22 Nov 2026 12:01:30 GMT', now: now), const Duration(seconds: 90));
+      expect(WincheHttpException.parseRetryAfter('Sun, 22 Nov 2026 11:59:00 GMT', now: now), Duration.zero);
+      expect(WincheHttpException.parseRetryAfter('Sun, 22 Nov 2026 25:00:00 GMT', now: now), isNull);
+      // fromResponse measures from the device's clock.
+      final later = DateTime.now().toUtc().add(const Duration(minutes: 5));
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      String two(int n) => n.toString().padLeft(2, '0');
+      final date = '${days[later.weekday - 1]}, ${two(later.day)} ${months[later.month - 1]} ${later.year} '
+          '${two(later.hour)}:${two(later.minute)}:${two(later.second)} GMT';
+      expect(wait(date)!.inSeconds, inInclusiveRange(290, 300));
+    });
+
     test('a code outside the shared list is kept as the reason, the kind from the status', () async {
       final e = await failWith(409, '{"error":{"code":"EMAIL_EXISTS","message":"Taken."}}');
       expect([e.code, e.reason], [WincheErrorCode.alreadyExists, 'EMAIL_EXISTS']);

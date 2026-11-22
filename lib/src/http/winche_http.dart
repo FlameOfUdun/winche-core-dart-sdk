@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' show parseHttpDate;
 import 'package:meta/meta.dart';
 
 import '../base/winche_app.dart';
@@ -310,8 +311,25 @@ class WincheHttpException extends WincheException {
   final Map<String, Object?> details;
 
   /// How long the server asked to wait before trying again (`Retry-After`, in
-  /// seconds), when it said.
+  /// seconds or as an HTTP date), when it said.
   final Duration? retryAfter;
+
+  /// A `Retry-After` header's wait: seconds, or an HTTP date less [now]
+  /// (never below zero); null when there's none or it can't be read.
+  static Duration? parseRetryAfter(String? header, {DateTime? now}) {
+    final value = header?.trim();
+    if (value == null || value.isEmpty) return null;
+    final seconds = int.tryParse(value);
+    if (seconds != null) return seconds >= 0 ? Duration(seconds: seconds) : null;
+    final DateTime at;
+    try {
+      at = parseHttpDate(value);
+    } on FormatException {
+      return null;
+    }
+    final wait = at.difference(now ?? DateTime.now());
+    return wait.isNegative ? Duration.zero : wait;
+  }
 
   /// Reads a failed response: `{error: {code, message, reason?, details?}}`, as
   /// every Winche API answers; otherwise its message and the HTTP status.
@@ -323,10 +341,7 @@ class WincheHttpException extends WincheException {
       body = null;
     }
     final byStatus = WincheErrorCode.fromHttpStatus(response.status);
-    final retryAfter = switch (int.tryParse(response.headers['retry-after']?.trim() ?? '')) {
-      final int seconds when seconds >= 0 => Duration(seconds: seconds),
-      _ => null,
-    };
+    final retryAfter = parseRetryAfter(response.headers['retry-after']);
     if (body is Map<String, Object?>) {
       final error = body['error'];
       if (error is Map<String, Object?>) {
@@ -555,8 +570,8 @@ final class WincheHttp {
   }
 
   Future<void> _wait(int attempt, String? retryAfter) {
-    final asked = int.tryParse(retryAfter ?? '');
-    if (asked != null) return Future.delayed(Duration(seconds: min(asked, 10)));
+    final asked = WincheHttpException.parseRetryAfter(retryAfter);
+    if (asked != null) return Future.delayed(asked < const Duration(seconds: 10) ? asked : const Duration(seconds: 10));
     final base = retryDelay * pow(2, attempt - 1);
     return Future.delayed(base * (0.5 + _random.nextDouble()));
   }

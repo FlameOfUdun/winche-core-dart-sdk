@@ -173,9 +173,10 @@ if (kDebugMode) app.useIntegrity(const WincheDebugIntegrity(String.fromEnvironme
 ```
 
 `winche_integrity` (Flutter) has the platforms' own proofs: `WincheAppAttest`
-(iOS, macOS), `WinchePlayIntegrity` (Android), and `WinchePlatformIntegrity`,
-which picks the one the platform has. Play Integrity (Android) and a browser check come as their
-own `WincheIntegrityProvider`s: a provider gets the app id and a way to ask the
+(iOS, macOS), `WinchePlayIntegrity` (Android), `WincheTurnstile` (the web, with
+the site key from the challenge's `webSiteKey`), and `WinchePlatformIntegrity`,
+which picks the one the platform has. Each is a `WincheIntegrityProvider`; your
+own can be too: a provider gets the app id and a way to ask the
 project for a challenge (`request.challenge()`), and `refused(reason)` tells it
 when the project turned its proof down (return true to try again at once, after
 starting over). WebSockets send the token as the same header when they open

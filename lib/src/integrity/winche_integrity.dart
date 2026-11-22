@@ -136,10 +136,11 @@ final class WincheIntegrity {
   final Duration refreshBefore;
 
   /// How long after the project said it can't give this app tokens at all
-  /// (`integrity-unavailable`: not set up; `integrity-unknown-app`), or that
-  /// the app asked too often without saying how long to wait
-  /// (`integrity-rate-limited`), the next exchange is tried; doubled each time
-  /// it says so again, up to an hour. A `Retry-After` is kept to instead.
+  /// (`integrity-unavailable`: not set up; `integrity-unknown-app`) the next
+  /// exchange is tried; doubled each time it says so again, up to an hour. A
+  /// `Retry-After` is kept to instead. Asked to slow down
+  /// (`integrity-rate-limited`) without a `Retry-After` (a browser can't read
+  /// one the server doesn't expose), it waits [retryAfter].
   final Duration setupRetryAfter;
 
   static const _maxSetupRetryAfter = Duration(hours: 1);
@@ -247,7 +248,7 @@ final class WincheIntegrity {
       final asked = e.retryAfter == null ? null : _min(e.retryAfter!, _maxSetupRetryAfter);
       final wait = asked != null && (limited || e.reason == 'integrity-unavailable')
           ? (asked < retryAfter ? retryAfter : asked)
-          : !cantGive && !limited
+          : !cantGive   // includes rate-limited without a Retry-After (a browser may not see it): a minute
               ? retryAfter
               : _waitAfterFailure < setupRetryAfter
                   ? setupRetryAfter

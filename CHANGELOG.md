@@ -19,8 +19,12 @@
   address instead, for browsers. `app.integrity.errors` reports failed
   exchanges, tried again a minute later, or after 15 minutes doubling to an
   hour when the project has no such app or Integrity isn't set up; asked to
-  slow down (429, `integrity-rate-limited`), it waits its `Retry-After`.
-  `WincheHttpException.retryAfter` is the server's `Retry-After`.
+  slow down (429, `integrity-rate-limited`), it waits its `Retry-After`, or
+  a minute without one (a browser can't read one the server doesn't expose).
+  `WincheHttpException.retryAfter` is the server's `Retry-After`, in seconds
+  or as an HTTP date (`WincheHttpException.parseRetryAfter`); retried
+  requests wait it too, up to 10 seconds. `WincheIntegrityChallenge.webSiteKey`
+  is the browser check's site key, for `winche_integrity`'s `WincheTurnstile`.
 * The app's id is no longer sent with requests (`X-Winche-App`, `winche_app`):
   Winche Server 4.0 doesn't read it. Integrity tokens prove which app calls.
 

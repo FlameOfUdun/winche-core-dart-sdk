@@ -313,7 +313,7 @@ void main() {
     expect(app.integrity.current, isNotNull);
   });
 
-  test('rate limited (429): not a refusal; tried again after its Retry-After, or 15 minutes without one', () async {
+  test('rate limited (429): not a refusal; tried again after its Retry-After, or a minute without one', () async {
     var now = DateTime.utc(2026, 11, 21, 12);
     app.integrity.now = project.now = () => now;
     final keyed = KeyedProvider();
@@ -333,10 +333,11 @@ void main() {
     project.rateLimitedFor = '';
     expect(await app.integrity.token(), isNull);
     expect(project.sent.length, challenges + 1);
-    now = now.add(const Duration(minutes: 14));
+    now = now.add(const Duration(seconds: 59));
     project.rateLimitedFor = null;
-    expect(await app.integrity.token(), isNull);   // no Retry-After: 15 minutes
-    now = now.add(const Duration(minutes: 1));
+    expect(await app.integrity.token(), isNull);   // no Retry-After: a minute
+    expect(project.sent.length, challenges + 1);
+    now = now.add(const Duration(seconds: 1));
     expect(await app.integrity.token(), isNotNull);
     expect(keyed.refusals, isEmpty);
   });
