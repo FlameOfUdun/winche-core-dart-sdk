@@ -18,7 +18,10 @@
   WebSocket the header; `app.integrity.withToken(url)` adds the token to its
   address instead, for browsers. `app.integrity.errors` reports failed
   exchanges, tried again a minute later, or after 15 minutes doubling to an
-  hour when the project has no such app or Integrity isn't set up; asked to
+  hour when the project has no such app or Integrity isn't set up
+  (`integrity-unavailable`, `integrity-not-set-up`); a proof refused again and
+  again (`integrity-rejected`) waits a minute doubling to an hour, until a token
+  is got, so a refused device doesn't use up its attestation quota; asked to
   slow down (429, `integrity-rate-limited`), it waits its `Retry-After`, at
   least a minute (`retryAfter`) and at most an hour, or a minute without one
   (a browser can't read one the server doesn't expose).

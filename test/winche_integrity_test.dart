@@ -301,10 +301,36 @@ void main() {
     expect(project.exchanges, 2);   // not tried again within retryAfter
   });
 
-  test("a project that can't give this app tokens is asked again after 15 minutes, doubling to an hour", () async {
+  for (final reason in ['integrity-unknown-app', 'integrity-not-set-up']) {
+    test("a project that can't give this app tokens ($reason) is asked again after 15 minutes, doubling to an hour", () async {
+      var now = DateTime.utc(2026, 11, 21, 12);
+      app.integrity.now = project.now = () => now;
+      project.exchangeRefusal = reason;
+      app.useIntegrity(const WincheDebugIntegrity('wdt_good'));
+      Future<int> exchangesAfter(Duration d) async {
+        now = now.add(d);
+        await app.integrity.token();
+        return project.exchanges;
+      }
+
+      expect(await exchangesAfter(Duration.zero), 1);
+      expect(await exchangesAfter(const Duration(minutes: 2)), 1);
+      expect(await exchangesAfter(const Duration(minutes: 13)), 2);   // 15 minutes
+      expect(await exchangesAfter(const Duration(minutes: 20)), 2);
+      expect(await exchangesAfter(const Duration(minutes: 10)), 3);   // 30
+      expect(await exchangesAfter(const Duration(minutes: 59)), 3);
+      expect(await exchangesAfter(const Duration(minutes: 1)), 4);   // 60
+      expect(await exchangesAfter(const Duration(minutes: 60)), 5);   // still 60
+      project.exchangeRefusal = null;
+      expect(await exchangesAfter(const Duration(minutes: 60)), 6);
+      expect(app.integrity.current, isNotNull);
+    });
+  }
+
+  test('a proof refused again and again waits a minute, doubling to an hour; a token got starts over', () async {
     var now = DateTime.utc(2026, 11, 21, 12);
     app.integrity.now = project.now = () => now;
-    project.exchangeRefusal = 'integrity-unknown-app';
+    project.debugToken = 'wdt_other';   // the app's proof is refused (integrity-rejected)
     app.useIntegrity(const WincheDebugIntegrity('wdt_good'));
     Future<int> exchangesAfter(Duration d) async {
       now = now.add(d);
@@ -313,16 +339,40 @@ void main() {
     }
 
     expect(await exchangesAfter(Duration.zero), 1);
-    expect(await exchangesAfter(const Duration(minutes: 2)), 1);
-    expect(await exchangesAfter(const Duration(minutes: 13)), 2);   // 15 minutes
-    expect(await exchangesAfter(const Duration(minutes: 20)), 2);
-    expect(await exchangesAfter(const Duration(minutes: 10)), 3);   // 30
-    expect(await exchangesAfter(const Duration(minutes: 59)), 3);
-    expect(await exchangesAfter(const Duration(minutes: 1)), 4);   // 60
-    expect(await exchangesAfter(const Duration(minutes: 60)), 5);   // still 60
-    project.exchangeRefusal = null;
-    expect(await exchangesAfter(const Duration(minutes: 60)), 6);
+    expect(await exchangesAfter(const Duration(seconds: 59)), 1);
+    expect(await exchangesAfter(const Duration(seconds: 1)), 2);   // 1 minute
+    expect(await exchangesAfter(const Duration(minutes: 1)), 2);
+    expect(await exchangesAfter(const Duration(minutes: 1)), 3);   // 2
+    expect(await exchangesAfter(const Duration(minutes: 4)), 4);   // 4
+    expect(await exchangesAfter(const Duration(minutes: 7)), 4);
+    expect(await exchangesAfter(const Duration(minutes: 1)), 5);   // 8
+    for (final wait in [16, 32, 60, 60]) {
+      expect(await exchangesAfter(Duration(minutes: wait - 1)), project.exchanges);
+      final before = project.exchanges;
+      expect(await exchangesAfter(const Duration(minutes: 1)), before + 1);
+    }
+
+    project.debugToken = 'wdt_good';
+    expect(await exchangesAfter(const Duration(minutes: 60)), 10);
     expect(app.integrity.current, isNotNull);
+    project.debugToken = 'wdt_other';
+    app.integrity.invalidate(ifToken: app.integrity.current!.token);
+    expect(await exchangesAfter(Duration.zero), 11);
+    expect(await exchangesAfter(const Duration(minutes: 1)), 12);   // a minute again, not an hour
+  });
+
+  test('a key the project forgot is still replaced at once after refused proofs', () async {
+    var now = DateTime.utc(2026, 11, 21, 12);
+    app.integrity.now = project.now = () => now;
+    final keyed = KeyedProvider();
+    app.useIntegrity(keyed);
+    expect(await app.integrity.token(), isNotNull);
+    keyed.attested = true;
+    project.knownKeys.clear();
+    app.integrity.invalidate(ifToken: app.integrity.current!.token);
+    expect(await app.integrity.token(), isNotNull);   // unknown key: a new key attested in the same call
+    expect(keyed.refusals, ['integrity-unknown-key']);
+    expect(project.knownKeys, {'key-2'});
   });
 
   test('rate limited (429): not a refusal; tried again after its Retry-After, or a minute without one', () async {

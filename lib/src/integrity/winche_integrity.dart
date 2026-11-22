@@ -107,8 +107,9 @@ final class WincheIntegrityToken {
 /// that enforces Integrity refuses the requests, one that monitors counts them
 /// as unverified. A failed exchange is reported on [errors] and tried again
 /// after [retryAfter] (or [setupRetryAfter], doubling up to an hour, when the
-/// project can't give this app tokens at all); requests go on without a token
-/// meanwhile.
+/// project can't give this app tokens at all; a proof refused again and again,
+/// `integrity-rejected`, waits [retryAfter] doubling up to an hour, until an
+/// exchange works); requests go on without a token meanwhile.
 final class WincheIntegrity {
   final WincheApp _app;
   WincheIntegrityProvider? _provider;
@@ -116,6 +117,9 @@ final class WincheIntegrity {
   Future<WincheIntegrityToken?>? _inFlight;
   DateTime? _failedAt;
   Duration _waitAfterFailure = Duration.zero;
+  // The wait after the last `integrity-rejected` (zero when the last exchange worked): each new proof costs the
+  // device's attestation service a request (Play Integrity has a daily quota), so repeated refusals back off.
+  Duration _waitAfterRejected = Duration.zero;
   final StreamController<Object> _errors = StreamController<Object>.broadcast();
 
   /// How long after a failed exchange the next is tried.
@@ -125,7 +129,8 @@ final class WincheIntegrity {
   final Duration refreshBefore;
 
   /// How long after the project said it can't give this app tokens at all
-  /// (`integrity-unavailable`: not set up; `integrity-unknown-app`) the next
+  /// (`integrity-unavailable` or `integrity-not-set-up`: not set up;
+  /// `integrity-unknown-app`) the next
   /// exchange is tried; doubled each time it says so again, up to an hour. A
   /// `Retry-After` is kept to instead. Asked to slow down
   /// (`integrity-rate-limited`) without a `Retry-After` (a browser can't read
@@ -171,6 +176,7 @@ final class WincheIntegrity {
     _current = null;
     _failedAt = null;
     _waitAfterFailure = Duration.zero;
+    _waitAfterRejected = Duration.zero;
   }
 
   /// A token to send, getting one when there's none or it's about to expire;
@@ -225,6 +231,7 @@ final class WincheIntegrity {
       _current = got;
       _failedAt = null;
       _waitAfterFailure = Duration.zero;
+      _waitAfterRejected = Duration.zero;
       return got;
     } on WincheHttpException catch (e) {
       if (!identical(provider, _provider)) return null;
@@ -233,7 +240,15 @@ final class WincheIntegrity {
       // The provider may start over (a key the project forgot): one more try at once.
       if (!again && !limited && provider.refused(e.reason)) return _exchange(appId, again: true);
       // The project can't give this app tokens at all (not set up, or no such app): asking every minute won't help.
-      final cantGive = e.reason == 'integrity-unknown-app' || (e.reason == 'integrity-unavailable' && e.code != WincheErrorCode.unavailable);
+      final cantGive = e.reason == 'integrity-unknown-app' ||
+          e.reason == 'integrity-not-set-up' ||
+          (e.reason == 'integrity-unavailable' && e.code != WincheErrorCode.unavailable);
+      // The proof refused (the device or its proof isn't trusted): each try costs a new proof, so wait longer each time.
+      if (e.reason == 'integrity-rejected' && !limited && !cantGive) {
+        _waitAfterRejected = _waitAfterRejected < retryAfter ? retryAfter : _min(_waitAfterRejected * 2, _maxSetupRetryAfter);
+        _failed(_waitAfterRejected, e);
+        return null;
+      }
       final asked = e.retryAfter == null ? null : _min(e.retryAfter!, _maxSetupRetryAfter);
       final wait = asked != null && (limited || e.reason == 'integrity-unavailable')
           ? (asked < retryAfter ? retryAfter : asked)
