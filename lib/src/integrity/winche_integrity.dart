@@ -30,7 +30,7 @@ abstract class WincheIntegrityProvider {
 
 /// A challenge from the project: answerable once, until [expiresAt]; with what
 /// the project tells the app for it (its Google Cloud project number, for Play
-/// Integrity).
+/// Integrity; its Turnstile site key, for the browser check).
 final class WincheIntegrityChallenge {
   /// The challenge.
   final String value;
@@ -41,8 +41,11 @@ final class WincheIntegrityChallenge {
   /// The app's Google Cloud project number (Play Integrity), when the project has one for it.
   final int? androidCloudProjectNumber;
 
+  /// The app's Turnstile site key (the browser check), when the project has one for it.
+  final String? webSiteKey;
+
   /// A challenge.
-  const WincheIntegrityChallenge(this.value, this.expiresAt, {this.androidCloudProjectNumber});
+  const WincheIntegrityChallenge(this.value, this.expiresAt, {this.androidCloudProjectNumber, this.webSiteKey});
 }
 
 /// What a [WincheIntegrityProvider] is asked to prove: which app, and a way to
@@ -163,7 +166,7 @@ final class WincheIntegrity {
     final response = await _app.http.send(WincheRequest.post(url, json: {'app': appId}, auth: WincheRequestAuth.none, service: 'integrity'));
     final body = response.json as Map<String, Object?>;
     return WincheIntegrityChallenge(body['challenge'] as String, DateTime.parse(body['expiresAt'] as String),
-        androidCloudProjectNumber: (body['androidCloudProjectNumber'] as num?)?.toInt());
+        androidCloudProjectNumber: (body['androidCloudProjectNumber'] as num?)?.toInt(), webSiteKey: body['webSiteKey'] as String?);
   }
 
   Future<WincheIntegrityToken?> _exchange(String appId, {bool again = false}) async {
