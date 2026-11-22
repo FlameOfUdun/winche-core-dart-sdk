@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:http_parser/http_parser.dart' as http_parser;
 import 'package:meta/meta.dart';
 
 import '../base/winche_app.dart';
@@ -81,18 +82,6 @@ final class WincheDebugIntegrity extends WincheIntegrityProvider {
 
   @override
   Future<Map<String, Object?>> proof(WincheIntegrityRequest request) async => {'debugToken': debugToken};
-}
-
-/// The time in an HTTP `Date` header (`Sun, 06 Nov 1994 08:49:37 GMT`), or null.
-@internal
-DateTime? parseHttpDate(String? value) {
-  final m = RegExp(r'^\w{3}, (\d{2}) (\w{3}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$').firstMatch(value?.trim() ?? '');
-  if (m == null) return null;
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  final month = months.indexOf(m[2]!) + 1;
-  if (month == 0) return null;
-  int n(int i) => int.parse(m[i]!);
-  return DateTime.utc(n(3), month, n(1), n(4), n(5), n(6));
 }
 
 /// An Integrity token and when it stops working.
@@ -269,12 +258,22 @@ final class WincheIntegrity {
 
   static Duration _min(Duration a, Duration b) => a < b ? a : b;
 
+  /// The time in an HTTP `Date` header, or null when there's none or it isn't one.
+  static DateTime? _httpDate(String? value) {
+    if (value == null) return null;
+    try {
+      return http_parser.parseHttpDate(value.trim());
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// How long a token from the exchange lasts: `expiresIn` (seconds) when the
   /// answer has it, else its `expiresAt` less the server's time (`Date`), else
   /// less this device's time; between a minute and a day.
   Duration _lifetime(Map<String, Object?> body, Map<String, String> headers) {
     final expiresAt = DateTime.parse(body['expiresAt'] as String);
-    final serverNow = parseHttpDate(headers['date']);
+    final serverNow = _httpDate(headers['date']);
     final lifetime = switch (body['expiresIn']) {
       final num seconds => Duration(milliseconds: (seconds * 1000).round()),
       _ => expiresAt.difference(serverNow ?? now()),

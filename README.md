@@ -186,7 +186,8 @@ A token lasts its lifetime from when it was got, by the device's clock, so a
 clock that's off doesn't matter. Exchanges that fail are reported on
 `app.integrity.errors` and tried again a minute later (15 minutes, doubling to
 an hour, when the project has no such app or Integrity isn't set up, or after
-its `Retry-After` when it asks the app to slow down); requests
+its `Retry-After`, at least a minute and at most an hour, when it asks the app
+to slow down); requests
 go on meanwhile (a project that only monitors counts them as unverified).
 
 ## Errors

@@ -164,6 +164,18 @@ void main() {
     expect(project.sent.last.headers['x-winche-integrity'], 'wit1.2');
   });
 
+  test('refused for its token with no new one to be had: the refusal, not a retry without a token', () async {
+    app.useIntegrity(const WincheDebugIntegrity('wdt_good'));
+    await app.http.send(WincheRequest.get(api));
+    project.valid.clear();
+    project.exchangeDown = true;
+    final before = project.sent.length;
+    await expectLater(app.http.send(WincheRequest.get(api)), throwsA(isA<WincheHttpException>().having((e) => e.reason, 'reason', 'integrity-required')));
+    final calls = project.sent.skip(before).map((r) => r.url.path).toList();
+    expect(calls, ['/documents/v1/x', '/integrity/v1/exchange']);   // no second try of the API
+    expect(project.sent.last.headers.containsKey('x-winche-integrity'), isFalse);
+  });
+
   test('without a provider or an app id nothing is sent; a refused proof is reported, not retried at once', () async {
     await expectLater(app.http.send(WincheRequest.get(api)), throwsA(isA<WincheHttpException>().having((e) => e.reason, 'reason', 'integrity-required')));
     expect(project.exchanges, 0);

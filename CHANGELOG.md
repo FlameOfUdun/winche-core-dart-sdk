@@ -19,8 +19,11 @@
   address instead, for browsers. `app.integrity.errors` reports failed
   exchanges, tried again a minute later, or after 15 minutes doubling to an
   hour when the project has no such app or Integrity isn't set up; asked to
-  slow down (429, `integrity-rate-limited`), it waits its `Retry-After`, or
-  a minute without one (a browser can't read one the server doesn't expose).
+  slow down (429, `integrity-rate-limited`), it waits its `Retry-After`, at
+  least a minute (`retryAfter`) and at most an hour, or a minute without one
+  (a browser can't read one the server doesn't expose).
+  A request refused for its Integrity token is retried once with a new one, and
+  not at all when no new one can be had (it fails as refused).
   `WincheHttpException.retryAfter` is the server's `Retry-After`, in seconds
   or as an HTTP date (`WincheHttpException.parseRetryAfter`); retried
   requests wait it too, up to 10 seconds. `WincheIntegrityChallenge.webSiteKey`

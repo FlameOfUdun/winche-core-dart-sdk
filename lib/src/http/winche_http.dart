@@ -522,6 +522,9 @@ final class WincheHttp {
           reproved = true;
           integrity.invalidate(ifToken: integrityToken);
           integrityToken = await integrity.token();
+          // No new token to be had (a recent exchange failed, say): sending it again without one would only be
+          // refused the same way.
+          if (integrityToken == null) throw failure;
           attempt--;
           continue;
         }
