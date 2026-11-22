@@ -136,8 +136,10 @@ final class WincheIntegrity {
   final Duration refreshBefore;
 
   /// How long after the project said it can't give this app tokens at all
-  /// (`integrity-unavailable`: not set up; `integrity-unknown-app`) the next
-  /// exchange is tried; doubled each time it says so again, up to an hour.
+  /// (`integrity-unavailable`: not set up; `integrity-unknown-app`), or that
+  /// the app asked too often without saying how long to wait
+  /// (`integrity-rate-limited`), the next exchange is tried; doubled each time
+  /// it says so again, up to an hour. A `Retry-After` is kept to instead.
   final Duration setupRetryAfter;
 
   static const _maxSetupRetryAfter = Duration(hours: 1);
@@ -236,15 +238,20 @@ final class WincheIntegrity {
       return got;
     } on WincheHttpException catch (e) {
       if (!identical(provider, _provider)) return null;
+      // Too many exchanges (429): not a refusal of the proof; wait as long as the project asks.
+      final limited = e.reason == 'integrity-rate-limited' || e.code == WincheErrorCode.resourceExhausted;
       // The provider may start over (a key the project forgot): one more try at once.
-      if (!again && provider.refused(e.reason)) return _exchange(appId, again: true);
+      if (!again && !limited && provider.refused(e.reason)) return _exchange(appId, again: true);
       // The project can't give this app tokens at all (not set up, or no such app): asking every minute won't help.
       final cantGive = e.reason == 'integrity-unknown-app' || (e.reason == 'integrity-unavailable' && e.code != WincheErrorCode.unavailable);
-      final wait = !cantGive
-          ? retryAfter
-          : _waitAfterFailure < setupRetryAfter
-              ? setupRetryAfter
-              : _min(_waitAfterFailure * 2, _maxSetupRetryAfter);
+      final asked = e.retryAfter == null ? null : _min(e.retryAfter!, _maxSetupRetryAfter);
+      final wait = asked != null && (limited || e.reason == 'integrity-unavailable')
+          ? (asked < retryAfter ? retryAfter : asked)
+          : !cantGive && !limited
+              ? retryAfter
+              : _waitAfterFailure < setupRetryAfter
+                  ? setupRetryAfter
+                  : _min(_waitAfterFailure * 2, _maxSetupRetryAfter);
       _failed(wait, e);
       return null;
     } catch (e) {

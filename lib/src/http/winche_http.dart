@@ -294,7 +294,7 @@ final class WincheStreamedResponse {
 /// [WincheErrorCode.cancelled] when the request's `abortTrigger` fired.
 class WincheHttpException extends WincheException {
   /// Creates an exception.
-  const WincheHttpException(super.code, super.message, {this.reason, this.status, this.service, this.details = const {}});
+  const WincheHttpException(super.code, super.message, {this.reason, this.status, this.service, this.details = const {}, this.retryAfter});
 
   /// The server's more precise code, when it sent one (`INVALID_CREDENTIALS`,
   /// `invalid-query`, …).
@@ -309,6 +309,10 @@ class WincheHttpException extends WincheException {
   /// The error's `details`.
   final Map<String, Object?> details;
 
+  /// How long the server asked to wait before trying again (`Retry-After`, in
+  /// seconds), when it said.
+  final Duration? retryAfter;
+
   /// Reads a failed response: `{error: {code, message, reason?, details?}}`, as
   /// every Winche API answers; otherwise its message and the HTTP status.
   factory WincheHttpException.fromResponse(WincheResponse response, {String? service}) {
@@ -319,6 +323,10 @@ class WincheHttpException extends WincheException {
       body = null;
     }
     final byStatus = WincheErrorCode.fromHttpStatus(response.status);
+    final retryAfter = switch (int.tryParse(response.headers['retry-after']?.trim() ?? '')) {
+      final int seconds when seconds >= 0 => Duration(seconds: seconds),
+      _ => null,
+    };
     if (body is Map<String, Object?>) {
       final error = body['error'];
       if (error is Map<String, Object?>) {
@@ -335,11 +343,12 @@ class WincheHttpException extends WincheException {
             final Map<String, Object?> d => d,
             _ => const {},
           },
+          retryAfter: retryAfter,
         );
       }
-      if (error is String) return WincheHttpException(byStatus, error, status: response.status, service: service);
+      if (error is String) return WincheHttpException(byStatus, error, status: response.status, service: service, retryAfter: retryAfter);
       if ((body['detail'] ?? body['title']) case final String text) {
-        return WincheHttpException(byStatus, text, status: response.status, service: service);
+        return WincheHttpException(byStatus, text, status: response.status, service: service, retryAfter: retryAfter);
       }
     }
     final text = response.text.trim();
@@ -348,6 +357,7 @@ class WincheHttpException extends WincheException {
       text.isNotEmpty && text.length < 300 ? text : 'The server answered ${response.status}.',
       status: response.status,
       service: service,
+      retryAfter: retryAfter,
     );
   }
 

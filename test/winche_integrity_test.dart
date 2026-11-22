@@ -16,7 +16,9 @@ final class FakeProject {
   int lifetimeMinutes = 60;
   bool exchangeDown = false;
   String? exchangeRefusal;   // a reason the exchange answers with (404), when set
+  String? rateLimitedFor;   // the challenge and exchange answer 429 (with this Retry-After, if not empty), when set
   bool sendDate = false;   // the HTTP Date header, from [now]
+  int? expiresIn;   // sent beside expiresAt, when set
   DateTime Function() now = DateTime.now;
 
   final Set<String> challenges = {};
@@ -24,6 +26,11 @@ final class FakeProject {
 
   late final client = MockClient((request) async {
     sent.add(request);
+    if (rateLimitedFor case final wait? when request.url.path.startsWith('/integrity/v1/')) {
+      if (request.url.path.endsWith('/exchange')) exchanges++;
+      return http.Response('{"error":{"code":"resource-exhausted","message":"slow down","reason":"integrity-rate-limited"}}', 429,
+          headers: {if (wait.isNotEmpty) 'retry-after': wait});
+    }
     if (request.url.path == '/integrity/v1/challenge') {
       final c = 'ch-${challenges.length + 1}';
       challenges.add(c);
@@ -52,7 +59,8 @@ final class FakeProject {
       final token = 'wit1.$exchanges';
       valid.add(token);
       final expires = now().toUtc().add(Duration(minutes: lifetimeMinutes)).toIso8601String();
-      return http.Response(jsonEncode({'token': token, 'expiresAt': expires}), 200, headers: {if (sendDate) 'date': httpDate(now())});
+      return http.Response(jsonEncode({'token': token, 'expiresAt': expires, 'expiresIn': ?expiresIn}), 200,
+          headers: {if (sendDate) 'date': httpDate(now())});
     }
     if (!valid.contains(request.headers['x-winche-integrity'])) {
       return http.Response('{"error":{"code":"permission-denied","message":"only our apps","reason":"integrity-required"}}', 403);
@@ -243,10 +251,17 @@ void main() {
     device = device.add(const Duration(minutes: 56));   // within refreshBefore of its local expiry
     expect(await app.integrity.token(), 'wit1.2');
 
+    // expiresIn, when the answer has it, wins.
+    project.expiresIn = 1800;
+    app.integrity.invalidate();
+    await app.integrity.token();
+    expect(app.integrity.current?.expiresAt, device.add(const Duration(minutes: 30)));
+    project.expiresIn = null;
+
     // No Date header: the lifetime from the device's clock, at least a minute.
     project.sendDate = false;
     app.integrity.invalidate();
-    expect(await app.integrity.token(), 'wit1.3');
+    expect(await app.integrity.token(), 'wit1.4');
     expect(app.integrity.current?.expiresAt, device.add(const Duration(minutes: 1)));
   });
 
@@ -296,6 +311,34 @@ void main() {
     project.exchangeRefusal = null;
     expect(await exchangesAfter(const Duration(minutes: 60)), 6);
     expect(app.integrity.current, isNotNull);
+  });
+
+  test('rate limited (429): not a refusal; tried again after its Retry-After, or 15 minutes without one', () async {
+    var now = DateTime.utc(2026, 11, 21, 12);
+    app.integrity.now = project.now = () => now;
+    final keyed = KeyedProvider();
+    project.rateLimitedFor = '60';
+    final errors = <Object>[];
+    app.integrity.errors.listen(errors.add);
+    app.useIntegrity(keyed);
+    expect(await app.integrity.token(), isNull);
+    await Future<void>.delayed(Duration.zero);
+    expect(errors.single, isA<WincheHttpException>().having((e) => e.retryAfter, 'retryAfter', const Duration(seconds: 60)));
+    expect(keyed.refusals, isEmpty);   // its key is fine
+    final challenges = project.sent.length;
+    now = now.add(const Duration(seconds: 59));
+    expect(await app.integrity.token(), isNull);
+    expect(project.sent.length, challenges);   // still waiting
+    now = now.add(const Duration(seconds: 1));
+    project.rateLimitedFor = '';
+    expect(await app.integrity.token(), isNull);
+    expect(project.sent.length, challenges + 1);
+    now = now.add(const Duration(minutes: 14));
+    project.rateLimitedFor = null;
+    expect(await app.integrity.token(), isNull);   // no Retry-After: 15 minutes
+    now = now.add(const Duration(minutes: 1));
+    expect(await app.integrity.token(), isNotNull);
+    expect(keyed.refusals, isEmpty);
   });
 
   test("switching provider mid-exchange: the old provider's token isn't kept", () async {
