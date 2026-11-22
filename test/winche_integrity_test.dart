@@ -16,6 +16,7 @@ final class FakeProject {
   int lifetimeMinutes = 60;
   bool exchangeDown = false;
   String? exchangeRefusal;   // a reason the exchange answers with (404), when set
+  bool rejectKeyed = false;   // a keyed proof is refused (integrity-rejected), when set
   String? rateLimitedFor;   // the challenge and exchange answer 429 (with this Retry-After, if not empty), when set
   bool sendDate = false;   // the HTTP Date header, from [now]
   int? expiresIn;   // sent beside expiresAt, when set
@@ -44,6 +45,7 @@ final class FakeProject {
       if (body['provider'] == 'keyed') {
         // A challenge answered once; a key either attested now or known from before.
         if (!challenges.remove(body['challenge'])) return http.Response('{"error":{"code":"permission-denied","message":"x","reason":"integrity-challenge"}}', 403);
+        if (rejectKeyed) return http.Response('{"error":{"code":"permission-denied","message":"x","reason":"integrity-rejected"}}', 403);
         if (body['attestation'] != null) {
           knownKeys.add(body['keyId'] as String);
         } else if (!knownKeys.contains(body['keyId'])) {
@@ -368,10 +370,21 @@ void main() {
     app.useIntegrity(keyed);
     expect(await app.integrity.token(), isNotNull);
     keyed.attested = true;
-    project.knownKeys.clear();
+
+    // Two proofs refused: the app backs off (a minute, then two).
+    project.rejectKeyed = true;
     app.integrity.invalidate(ifToken: app.integrity.current!.token);
+    expect(await app.integrity.token(), isNull);
+    now = now.add(const Duration(minutes: 1));
+    expect(await app.integrity.token(), isNull);
+    expect(keyed.refusals, ['integrity-rejected', 'integrity-rejected']);
+
+    // When the wait is over, the project has forgotten the key.
+    project.rejectKeyed = false;
+    project.knownKeys.clear();
+    now = now.add(const Duration(minutes: 2));
     expect(await app.integrity.token(), isNotNull);   // unknown key: a new key attested in the same call
-    expect(keyed.refusals, ['integrity-unknown-key']);
+    expect(keyed.refusals, ['integrity-rejected', 'integrity-rejected', 'integrity-unknown-key']);
     expect(project.knownKeys, {'key-2'});
   });
 
