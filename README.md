@@ -178,11 +178,14 @@ which picks the one the platform has. Play Integrity (Android) and a browser che
 own `WincheIntegrityProvider`s: a provider gets the app id and a way to ask the
 project for a challenge (`request.challenge()`), and `refused(reason)` tells it
 when the project turned its proof down (return true to try again at once, after
-starting over). A WebSocket can't carry the header from
-a browser: services add the token to its address with
-`await app.integrity.withToken(url)`. Exchanges that fail are reported on
-`app.integrity.errors` and tried again a minute later; requests go on
-meanwhile (a project that only monitors counts them as unverified).
+starting over). WebSockets send the token as the same header when they open
+(`await app.integrity.webSocketHeaders()`); a browser's WebSocket can't, so
+there services add it to the address with `await app.integrity.withToken(url)`.
+A token lasts its lifetime from when it was got, by the device's clock, so a
+clock that's off doesn't matter. Exchanges that fail are reported on
+`app.integrity.errors` and tried again a minute later (15 minutes, doubling to
+an hour, when the project has no such app or Integrity isn't set up); requests
+go on meanwhile (a project that only monitors counts them as unverified).
 
 ## Errors
 

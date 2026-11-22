@@ -11,8 +11,14 @@
   once, e.g. with a new key); `app.http` then sends an
   Integrity token with every request (`X-Winche-Integrity`), got from
   `/integrity/v1/exchange`, renewed before it expires, and renewed once more
-  when the project refuses it. `app.integrity.withToken(url)` adds it to a
-  WebSocket's address; `app.integrity.errors` reports failed exchanges.
+  when the project refuses it (requests refused the same token at once share
+  one new exchange). A token's expiry is its lifetime from when it was got, by
+  the device's clock (from the server's `Date` header), so a device clock
+  that's off doesn't matter. `app.integrity.webSocketHeaders()` gives a
+  WebSocket the header; `app.integrity.withToken(url)` adds the token to its
+  address instead, for browsers. `app.integrity.errors` reports failed
+  exchanges, tried again a minute later, or after 15 minutes doubling to an
+  hour when the project has no such app or Integrity isn't set up.
 * The app's id is no longer sent with requests (`X-Winche-App`, `winche_app`):
   Winche Server 4.0 doesn't read it. Integrity tokens prove which app calls.
 

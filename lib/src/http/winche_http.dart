@@ -491,10 +491,11 @@ final class WincheHttp {
         final body = WincheResponse(status, response.headers, await _collect(response.stream));
         final failure = WincheHttpException.fromResponse(body, service: request.service);
         // Refused for its Integrity token (expired early, its debug token removed): once more with a new one. The
-        // request was refused before it ran, so this is safe whatever it is.
+        // request was refused before it ran, so this is safe whatever it is. Requests refused the same token at
+        // once share one new exchange (only the first drops it), and a recent failed exchange isn't retried early.
         if (failure.reason == 'integrity-required' && integrity != null && integrityToken != null && !reproved && request._body is! Stream<List<int>> Function()) {
           reproved = true;
-          integrity.invalidate();
+          integrity.invalidate(ifToken: integrityToken);
           integrityToken = await integrity.token();
           attempt--;
           continue;
