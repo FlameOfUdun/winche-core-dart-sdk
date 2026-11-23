@@ -212,7 +212,7 @@ final class WincheRequest {
     abortTrigger: abortTrigger,
   );
 
-  http.BaseRequest _build(String? token, String? integrity) {
+  http.BaseRequest _build(String? token, String? appId, String? integrity) {
     final http.BaseRequest request;
     if (_body case final Stream<List<int>> Function() open) {
       final streamed = http.AbortableStreamedRequest(method, url, abortTrigger: abortTrigger)..contentLength = _length;
@@ -224,6 +224,8 @@ final class WincheRequest {
     }
     request.headers.addAll(headers);
     if (token != null) request.headers['authorization'] = 'Bearer $token';
+    // The app's id, for servers before 4.0 that let in only registered apps by it (removed in winche_core 2.0).
+    if (appId != null && !request.headers.containsKey('x-winche-app')) request.headers['x-winche-app'] = appId;
     if (integrity != null && !request.headers.containsKey('x-winche-integrity')) request.headers['x-winche-integrity'] = integrity;
     return request;
   }
@@ -474,7 +476,7 @@ final class WincheHttp {
     for (var attempt = 1; ; attempt++) {
       final http.StreamedResponse response;
       try {
-        response = await _client.send(request._build(token, integrityToken)).timeout(request.timeout ?? timeout);
+        response = await _client.send(request._build(token, _app?.options?.appId, integrityToken)).timeout(request.timeout ?? timeout);
       } catch (e) {
         for (final interceptor in _interceptors) {
           await interceptor.onError(request, e);

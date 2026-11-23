@@ -33,8 +33,10 @@
   or as an HTTP date (`WincheHttpException.parseRetryAfter`); retried
   requests wait it too, up to 10 seconds. `WincheIntegrityChallenge.webSiteKey`
   is the browser check's site key, for `winche_integrity`'s `WincheTurnstile`.
-* The app's id is no longer sent with requests (`X-Winche-App`, `winche_app`):
-  Winche Server 4.0 doesn't read it. Integrity tokens prove which app calls.
+* The app's id is still sent with requests (`X-Winche-App`; on WebSockets,
+  `winche_app`) as in 1.0.0, for Winche Server 3.x, which lets in only
+  registered apps by it. Winche Server 4.0 doesn't read it (Integrity tokens
+  prove which app calls); it stops being sent in winche_core 2.0.
 
 ## 1.0.0
 

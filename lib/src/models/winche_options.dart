@@ -33,7 +33,10 @@ final class WincheOptions {
 
   /// This app's id in the project (Integrity in the console), written by
   /// `winche configure --app`. The app proves it's this app to get Integrity
-  /// tokens (see `WincheApp.useIntegrity`). Not a secret.
+  /// tokens (see `WincheApp.useIntegrity`). Also sent with every request
+  /// (header `X-Winche-App`; on WebSockets, the query parameter `winche_app`)
+  /// for servers before 4.0, which let in only registered apps by it; no longer
+  /// sent from winche_core 2.0. Not a secret.
   final String? appId;
 
   /// Public client ids by sign-in provider (`google`, `apple`, …) for this
@@ -178,7 +181,9 @@ final class WincheOptions {
     if (base == null) return null;
     final joined = '${base.path.replaceAll(RegExp(r'/+$'), '')}/${path.replaceAll(RegExp(r'^/+'), '')}';
     final scheme = webSocket ? (base.scheme == 'https' ? 'wss' : base.scheme == 'http' ? 'ws' : base.scheme) : base.scheme;
-    return base.replace(scheme: scheme, path: joined);
+    // A WebSocket can't carry the X-Winche-App header from a browser: the app's id goes in the query.
+    final query = webSocket && appId != null ? {...base.queryParameters, 'winche_app': appId!} : null;
+    return query == null ? base.replace(scheme: scheme, path: joined) : base.replace(scheme: scheme, path: joined, queryParameters: query);
   }
 
   /// Whether [url] is on the Winche server these options point at: under
