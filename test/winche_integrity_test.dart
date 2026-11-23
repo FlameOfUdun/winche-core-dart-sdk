@@ -429,4 +429,42 @@ void main() {
     expect(project.exchanges, 2);
     expect(app.integrity.current?.token, 'wit1.1');
   });
+
+  test("the token goes only to the project's own addresses, never to another host or outside the project's path", () async {
+    final headers = <String, String?>{};
+    final scoped = WincheApp('integrity-scope', options: WincheOptions(
+      baseUrl: Uri.parse('https://api.example.com/projects/clinic'),
+      endpoints: {'storage': Uri.parse('https://files.example.com:8443/files/v1')},
+      appId: 'clinic-app',
+    ));
+    addTearDown(scoped.dispose);
+    scoped.http.useClient(MockClient((request) async {
+      if (request.url.path.endsWith('/integrity/v1/exchange')) {
+        return http.Response(jsonEncode({'token': 'wit1.1', 'expiresAt': DateTime.now().toUtc().add(const Duration(hours: 1)).toIso8601String()}), 200);
+      }
+      headers[request.url.toString()] = request.headers['x-winche-integrity'];
+      return http.Response('{"ok":true}', 200);
+    }));
+    scoped.useIntegrity(const WincheDebugIntegrity('wdt_good'));
+    const ours = ['https://api.example.com/projects/clinic/documents/v1/x', 'https://files.example.com:8443/files/v1/a'];
+    const others = [
+      'https://bucket.s3.amazonaws.com/x',
+      'https://api.example.com/projects/other/documents/v1/x',
+      'https://api.example.com/projects/clinical/x',
+      'http://api.example.com/projects/clinic/documents/v1/x',
+      'https://api.example.com:444/projects/clinic/documents/v1/x',
+      'https://files.example.com/files/v1/a',
+      'https://files.example.com:8443/elsewhere',
+      'https://api.example.com.evil.test/projects/clinic/x',
+    ];
+    for (final url in [...ours, ...others]) {
+      await scoped.http.send(WincheRequest.get(Uri.parse(url)));
+    }
+    for (final url in ours) {
+      expect(headers[url], 'wit1.1', reason: url);
+    }
+    for (final url in others) {
+      expect(headers[url], isNull, reason: url);
+    }
+  });
 }

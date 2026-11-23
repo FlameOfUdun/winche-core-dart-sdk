@@ -1,3 +1,5 @@
+import 'package:meta/meta.dart';
+
 /// The stack-wide configuration carried by a `WincheApp`.
 ///
 /// Only what more than one party needs lives here: the server's address and
@@ -177,6 +179,26 @@ final class WincheOptions {
     final joined = '${base.path.replaceAll(RegExp(r'/+$'), '')}/${path.replaceAll(RegExp(r'^/+'), '')}';
     final scheme = webSocket ? (base.scheme == 'https' ? 'wss' : base.scheme == 'http' ? 'ws' : base.scheme) : base.scheme;
     return base.replace(scheme: scheme, path: joined);
+  }
+
+  /// Whether [url] is on the Winche server these options point at: under
+  /// [baseUrl], the emulator, or any of [endpoints] (same scheme, host and
+  /// port, and inside its path). Only such requests carry the app's Integrity
+  /// token; signed links, CDNs and other APIs never do.
+  @internal
+  bool isServerUrl(Uri url) {
+    final bases = [baseUrl, _emulator, ...endpoints.values, _databaseEndpoint, _storageEndpoint, _authEndpoint, _functionsEndpoint];
+    return bases.any((base) => base != null && _under(url, base));
+  }
+
+  static bool _under(Uri url, Uri base) {
+    String scheme(Uri u) => switch (u.scheme.toLowerCase()) { 'ws' => 'http', 'wss' => 'https', final s => s };
+    int port(Uri u) => u.hasPort ? u.port : switch (scheme(u)) { 'http' => 80, 'https' => 443, _ => 0 };
+    if (!base.hasAuthority || scheme(url) != scheme(base) || url.host.toLowerCase() != base.host.toLowerCase() || port(url) != port(base)) {
+      return false;
+    }
+    final prefix = base.path.replaceAll(RegExp(r'/+$'), '');
+    return prefix.isEmpty || url.path == prefix || url.path.startsWith('$prefix/');
   }
 
   Uri? _legacy(String id) => switch (id) {

@@ -9,7 +9,9 @@
   project, with the Cloud project number Play Integrity needs) and
   is told when its proof is refused (`refused(reason)`: true to try again at
   once, e.g. with a new key); `app.http` then sends an
-  Integrity token with every request (`X-Winche-Integrity`), got from
+  Integrity token with every request to the project's own server (`X-Winche-Integrity`;
+  only addresses under `baseUrl`, the emulator or an `endpoints` override, never
+  signed links, CDNs or other APIs), got from
   `/integrity/v1/exchange`, renewed before it expires, and renewed once more
   when the project refuses it (requests refused the same token at once share
   one new exchange). A token's expiry is its lifetime from when it was got, by

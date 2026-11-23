@@ -465,8 +465,10 @@ final class WincheHttp {
     };
     var token = session == null ? null : await session.token();
     if (token == null && request.auth == WincheRequestAuth.required) throw WincheUnboundException();
-    // The app's Integrity token (not on the exchange that gets one).
-    final integrity = request.service == 'integrity' ? null : _app?.integrity;
+    // The app's Integrity token (not on the exchange that gets one), and only to the Winche server itself: never to
+    // signed links, CDNs or other APIs, which would get a live app proof (and a browser's CORS check would refuse).
+    final toServer = _app?.options?.isServerUrl(request.url) ?? false;
+    final integrity = request.service == 'integrity' || !toServer ? null : _app?.integrity;
     var integrityToken = await integrity?.token();
     var refreshed = false, reproved = false;
     for (var attempt = 1; ; attempt++) {
