@@ -332,6 +332,31 @@ void main() {
       await expectLater(app.http.send(WincheRequest.get(signed, timeout: const Duration(milliseconds: 20))), throwsA(withoutSecret()));
     });
 
+    test('a user name and password in the address go too', () async {
+      app.http.useClient(MockClient((_) async => throw http.ClientException('down')));
+      await expectLater(
+        app.http.send(WincheRequest.get(Uri.parse('https://user:pass@api.example.com:8443/a/b?sig=secret'))),
+        throwsA(isA<WincheHttpException>()
+            .having((e) => e.message, 'message', contains('https://api.example.com:8443/a/b'))
+            .having((e) => e.message, 'message', isNot(contains('pass')))),
+      );
+    });
+
+    test('abandoned', () async {
+      final abort = Completer<void>();
+      app.http.useClient(MockClient((_) async {
+        abort.complete();
+        throw http.RequestAbortedException(signed);
+      }));
+      await expectLater(app.http.send(WincheRequest.get(signed, abortTrigger: abort.future)), throwsA(withoutSecret()));
+    });
+
+    test('a request written out (an interceptor logging it) shows no secret either', () {
+      final text = WincheRequest.get(signed).toString();
+      expect(text, contains('/files/v1/signed/f1'));
+      expect(text, isNot(contains('secret')));
+    });
+
     test('dropped mid-body', () async {
       final chunks = StreamController<List<int>>();
       app.http.useClient(MockClient.streaming((_, _) async => http.StreamedResponse(chunks.stream, 200)));

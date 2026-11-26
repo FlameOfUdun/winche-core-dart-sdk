@@ -246,8 +246,13 @@ final class WincheRequest {
   }
 
   @override
-  String toString() => 'WincheRequest($method $url)';
+  String toString() => 'WincheRequest($method ${_shownUrl(url)})';
 }
+
+/// An address as messages show it: its scheme, host, port and path only. What follows `?` or `#` (a signed link's
+/// signature, a token) and any user name and password go, since messages end up in logs and crash reports.
+String _shownUrl(Uri url) =>
+    url.hasAuthority ? Uri(scheme: url.scheme, host: url.host, port: url.hasPort ? url.port : null, path: url.path).toString() : Uri(path: url.path).toString();
 
 /// The server's answer, read in full.
 final class WincheResponse {
@@ -485,12 +490,12 @@ final class WincheHttp {
         final failure = e is TimeoutException
             ? WincheHttpException(
                 WincheErrorCode.deadlineExceeded,
-                'No answer from ${_shown(request.url)} within ${(request.timeout ?? timeout).inSeconds} s.',
+                'No answer from ${_shownUrl(request.url)} within ${(request.timeout ?? timeout).inSeconds} s.',
                 service: request.service,
               )
             : WincheHttpException(
                 WincheErrorCode.unavailable,
-                "Couldn't reach ${_shown(request.url)}: ${e is http.ClientException ? e.message : e}",
+                "Couldn't reach ${_shownUrl(request.url)}: ${e is http.ClientException ? e.message : e}",
                 service: request.service,
               );
         if (request.idempotent && attempt < maxAttempts) {
@@ -543,7 +548,7 @@ final class WincheHttp {
               ? _abortedError(request)
               : WincheHttpException(
                   WincheErrorCode.unavailable,
-                  'The connection to ${_shown(request.url)} dropped: ${e is http.ClientException ? e.message : e}',
+                  'The connection to ${_shownUrl(request.url)} dropped: ${e is http.ClientException ? e.message : e}',
                   service: request.service,
                 ),
           test: (e) => e is http.ClientException,
@@ -552,12 +557,8 @@ final class WincheHttp {
     }
   }
 
-  /// An address as error messages show it: without what follows its `?` or `#` (a signed link's signature, a token),
-  /// since messages end up in logs and crash reports.
-  static String _shown(Uri url) => url.replace(query: '', fragment: '').toString().replaceAll(RegExp(r'[?#]+$'), '');
-
   static WincheHttpException _abortedError(WincheRequest request) =>
-      WincheHttpException(WincheErrorCode.cancelled, 'The request to ${_shown(request.url)} was abandoned.', service: request.service);
+      WincheHttpException(WincheErrorCode.cancelled, 'The request to ${_shownUrl(request.url)} was abandoned.', service: request.service);
 
   static Future<bool> _hasFired(Future<void>? trigger) async {
     if (trigger == null) return false;
