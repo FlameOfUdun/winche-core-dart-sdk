@@ -485,12 +485,12 @@ final class WincheHttp {
         final failure = e is TimeoutException
             ? WincheHttpException(
                 WincheErrorCode.deadlineExceeded,
-                'No answer from ${request.url} within ${(request.timeout ?? timeout).inSeconds} s.',
+                'No answer from ${_shown(request.url)} within ${(request.timeout ?? timeout).inSeconds} s.',
                 service: request.service,
               )
             : WincheHttpException(
                 WincheErrorCode.unavailable,
-                "Couldn't reach ${request.url}: ${e is http.ClientException ? e.message : e}",
+                "Couldn't reach ${_shown(request.url)}: ${e is http.ClientException ? e.message : e}",
                 service: request.service,
               );
         if (request.idempotent && attempt < maxAttempts) {
@@ -543,7 +543,7 @@ final class WincheHttp {
               ? _abortedError(request)
               : WincheHttpException(
                   WincheErrorCode.unavailable,
-                  'The connection to ${request.url} dropped: ${e is http.ClientException ? e.message : e}',
+                  'The connection to ${_shown(request.url)} dropped: ${e is http.ClientException ? e.message : e}',
                   service: request.service,
                 ),
           test: (e) => e is http.ClientException,
@@ -552,8 +552,12 @@ final class WincheHttp {
     }
   }
 
+  /// An address as error messages show it: without what follows its `?` or `#` (a signed link's signature, a token),
+  /// since messages end up in logs and crash reports.
+  static String _shown(Uri url) => url.replace(query: '', fragment: '').toString().replaceAll(RegExp(r'[?#]+$'), '');
+
   static WincheHttpException _abortedError(WincheRequest request) =>
-      WincheHttpException(WincheErrorCode.cancelled, 'The request to ${request.url} was abandoned.', service: request.service);
+      WincheHttpException(WincheErrorCode.cancelled, 'The request to ${_shown(request.url)} was abandoned.', service: request.service);
 
   static Future<bool> _hasFired(Future<void>? trigger) async {
     if (trigger == null) return false;

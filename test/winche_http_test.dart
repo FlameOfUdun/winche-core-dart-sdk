@@ -315,6 +315,33 @@ void main() {
     await expectLater(response.body.toList(), throwsA(isA<WincheHttpException>().having((e) => e.code, 'code', WincheErrorCode.unavailable)));
   });
 
+  group('error messages never carry what follows the address\'s ? or #', () {
+    final signed = Uri.parse('https://api.example.com/projects/clinic/files/v1/signed/f1?exp=99&sig=secret#frag');
+    Matcher withoutSecret() => isA<WincheHttpException>()
+        .having((e) => e.message, 'message', contains('https://api.example.com/projects/clinic/files/v1/signed/f1'))
+        .having((e) => e.message, 'message', isNot(contains('secret')))
+        .having((e) => e.message, 'message', isNot(contains('exp=')));
+
+    test('unreachable', () async {
+      app.http.useClient(MockClient((_) async => throw http.ClientException('down')));
+      await expectLater(app.http.send(WincheRequest.get(signed)), throwsA(withoutSecret()));
+    });
+
+    test('no answer in time', () async {
+      app.http.useClient(MockClient((_) => Completer<http.Response>().future));
+      await expectLater(app.http.send(WincheRequest.get(signed, timeout: const Duration(milliseconds: 20))), throwsA(withoutSecret()));
+    });
+
+    test('dropped mid-body', () async {
+      final chunks = StreamController<List<int>>();
+      app.http.useClient(MockClient.streaming((_, _) async => http.StreamedResponse(chunks.stream, 200)));
+      final response = await app.http.stream(WincheRequest.get(signed));
+      chunks.addError(http.ClientException('reset'));
+      unawaited(chunks.close());
+      await expectLater(response.body.toList(), throwsA(withoutSecret()));
+    });
+  });
+
   test('a standalone client sends no token unless told which session', () async {
     final standalone = WincheHttp.standalone(client: MockClient((r) async {
       sent.add(r);

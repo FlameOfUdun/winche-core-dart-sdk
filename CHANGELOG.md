@@ -1,3 +1,8 @@
+## 1.1.1
+
+- Error messages name an address without what follows its `?` or `#`: a signed link's signature or a token never
+  reaches logs or crash reports through them.
+
 # CHANGELOG
 
 ## 1.1.0
