@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:meta/meta.dart';
 
@@ -55,6 +58,31 @@ final class WincheApp {
   /// The default is generous — a first connection on a cold network is slow,
   /// and a false positive costs a spurious rebind. Lower it in tests.
   final Duration hookTimeout;
+
+  /// The name of [identity]'s data on this device for this app's server and project (`WincheOptions.storageScope`): 32
+  /// hex characters, so one user on two servers (or projects, or the emulator) never shares a folder. Use it, not
+  /// `WincheIdentity.storageKey`, for folders and browser databases. Without an address, the identity's own key.
+  String storageKeyFor(WincheIdentity identity) {
+    final scope = options?.storageScope;
+    if (scope == null) return identity.storageKey;
+    return sha256.convert(utf8.encode('$scope\n${identity.id}')).toString().substring(0, 32);
+  }
+
+  final Map<String, Future<String>> _folders = {};
+
+  /// `<root>/winche/<storageKeyFor(identity)>`, [identity]'s folder for this server, where each product keeps its own
+  /// (`…/database`, `…/storage`). The first time, the user's folder from before 1.2.0 (named after the user alone) is
+  /// taken over, unless it's marked as another server's; then it's marked with this one. Once per app, however many
+  /// products ask at the same time.
+  Future<String> storageFolder(String root, WincheIdentity identity) {
+    final key = storageKeyFor(identity);
+    final id = '$root\n$key';
+    return _folders[id] ??= platform.adoptStorageFolder(root, key, identity.storageKey, options?.storageScope)
+        .catchError((Object e) {
+      _folders.remove(id);   // tried again next time
+      throw e;
+    });
+  }
 
   late final SessionDispatcher _dispatcher = SessionDispatcher(
     consumers: () => _services.values.whereType<WincheSessionConsumer>().toList(),

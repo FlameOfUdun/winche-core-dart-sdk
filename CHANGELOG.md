@@ -1,5 +1,16 @@
 # CHANGELOG
 
+
+## 1.2.0
+
+- **Device data per server:** `app.storageKeyFor(identity)` names a user's data on the device after the app's server and
+  project (`WincheOptions.storageScope`) as well as the user, so one user on two servers, projects or the emulator never
+  shares a folder or browser database (`WincheIdentity.storageKey` named it after the user alone).
+- `app.storageFolder(root, identity)` gives that folder (`<root>/winche/<key>`). The first time, it takes over the
+  user's folder from before (named after the user alone), with its unsynced writes, unless that folder is marked as
+  another server's; from then on the folder is marked with its server (`.scope`). Products asking at the same time
+  share one takeover.
+
 ## 1.1.1
 
 - Error messages, and a request written out (`WincheRequest.toString`, as a logging interceptor would), name an

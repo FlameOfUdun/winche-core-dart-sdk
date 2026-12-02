@@ -172,6 +172,23 @@ final class WincheOptions {
         '(e.g. https://api.example.com), or WincheOptions.endpoints[\'$id\'].',
       ));
 
+  /// Which server and project this app's data on the device belongs to: [projectId] when set, then the emulator's or
+  /// [baseUrl]'s address (lower-case scheme and host, no trailing slash), else the [endpoints]. Null with none of them.
+  /// Part of the device's folder names (`WincheApp.storageKeyFor`), so two servers never share one.
+  String? get storageScope {
+    String address(Uri u) {
+      final port = u.hasPort && !((u.scheme == 'https' && u.port == 443) || (u.scheme == 'http' && u.port == 80)) ? ':${u.port}' : '';
+      return '${u.scheme.toLowerCase()}://${u.host.toLowerCase()}$port${u.path.replaceAll(RegExp(r'/+$'), '')}';
+    }
+    final base = _emulator ?? baseUrl;
+    final parts = [
+      ?projectId,
+      if (base != null) address(base)
+      else ...(endpoints.entries.toList()..sort((a, b) => a.key.compareTo(b.key))).map((e) => '${e.key}=${address(e.value)}'),
+    ];
+    return parts.isEmpty ? null : parts.join('\n');
+  }
+
   /// [endpointFor], or null when nothing is configured for [id].
   Uri? maybeEndpointFor(String id, {required String path, bool webSocket = false}) {
     final emulated = _emulator != null && (_emulatorFor == null || _emulatorFor.contains(id));
